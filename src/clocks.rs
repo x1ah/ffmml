@@ -12,7 +12,12 @@ impl Clock {
     }
 
     fn reverse_tick(&mut self, numer: u64, denom: u64) {
-        self.0 -= Ratio::new(numer, denom);
+        let delta = Ratio::new(numer, denom);
+        if self.0 > delta {
+            self.0 -= delta;
+        } else {
+            self.0 = Ratio::default();
+        }
     }
 
     pub fn now(self) -> Duration {
@@ -184,4 +189,36 @@ enum QuantizeMode {
     None,
     Normal(Quantize),
     Frame(QuantizeFrame),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Music;
+
+    #[test]
+    fn reverse_tick_clamps_to_zero_without_underflow() {
+        let mut clock = Clock::default();
+        clock.tick(10, 60);
+        clock.reverse_tick(4, 60);
+        assert_eq!(clock.0, Ratio::new(6, 60));
+
+        clock.reverse_tick(6, 60);
+        assert_eq!(clock, Clock::default());
+
+        let mut short = Clock::default();
+        short.tick(1, 8);
+        short.reverse_tick(10, 60);
+        assert_eq!(short, Clock::default());
+    }
+
+    #[test]
+    fn short_note_with_quantize_frame_mutes_without_panic() {
+        let music: Music = "A t120 @q10 c16".parse().expect("valid MML");
+        let mut player = music.play(8000);
+        let samples: Vec<_> = (&mut player).collect();
+        assert!(player.take_last_error().is_none());
+        assert_eq!(samples.len(), 1000);
+        assert!(samples[1..].iter().all(|s| s.get() == 0.0));
+    }
 }
