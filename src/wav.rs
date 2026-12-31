@@ -79,6 +79,7 @@ impl Wav {
 
     fn chunk_len(&self) -> u32 {
         let mut written = WrittenBytes::default();
+        written.write_all(b"WAVE").expect("unreachable");
         self.write_fmt_chunk(&mut written).expect("unreachable");
         self.write_data_chunk(&mut written).expect("unreachable");
         written.len as u32
@@ -119,5 +120,37 @@ impl Write for WrittenBytes {
 
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wav_riff_chunk_size_matches_file_length() {
+        let music: Music = "A c4".parse().expect("valid MML");
+        let wav = Wav::with_options(
+            &music,
+            WavOptions {
+                sample_rate: 8000,
+                max_duration: Duration::from_secs(1),
+            },
+        )
+        .expect("wav generation succeeds");
+
+        let mut buf = Vec::new();
+        wav.to_writer(&mut buf).expect("wav write succeeds");
+
+        assert_eq!(&buf[0..4], b"RIFF");
+        assert_eq!(&buf[8..12], b"WAVE");
+        assert_eq!(&buf[36..40], b"data");
+
+        let riff_chunk_size = u32::from_le_bytes(buf[4..8].try_into().unwrap());
+        let data_chunk_size = u32::from_le_bytes(buf[40..44].try_into().unwrap());
+
+        assert_eq!(riff_chunk_size as usize, buf.len() - 8);
+        assert_eq!(data_chunk_size as usize, buf.len() - 44);
+        assert_eq!(riff_chunk_size, 36 + data_chunk_size);
     }
 }
