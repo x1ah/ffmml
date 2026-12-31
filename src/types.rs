@@ -574,7 +574,7 @@ impl NthFrameItem for NoteEnvelope {
         let mut v: i8 = 0;
         for i in 0..frame_index {
             if i < self.envelope.items.len() || self.envelope.loop_point.is_some() {
-                v = v.saturating_add(self.envelope.nth_frame_item(frame_index).get() as i8);
+                v = v.saturating_add(self.envelope.nth_frame_item(i).get() as i8);
             }
         }
         v
@@ -670,5 +670,28 @@ impl OscillatorKind {
 
     pub const fn get(self) -> u8 {
         self.0.get() as u8
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn note_envelope_accumulates_each_frame_offset() {
+        let mut parser = Parser::new("{ 4, 3, -7 }");
+        let envelope: NoteEnvelope = parser.parse().expect("valid note envelope");
+
+        let deltas: Vec<i8> = (0..6).map(|f| envelope.nth_frame_item(f)).collect();
+        assert_eq!(deltas, vec![0, 4, 7, 0, 0, 0]);
+    }
+
+    #[test]
+    fn note_envelope_accumulates_with_loop_point() {
+        let mut parser = Parser::new("{ 4, | 3, -3 }");
+        let envelope: NoteEnvelope = parser.parse().expect("valid looping note envelope");
+
+        let deltas: Vec<i8> = (0..6).map(|f| envelope.nth_frame_item(f)).collect();
+        assert_eq!(deltas, vec![0, 4, 7, 4, 7, 4]);
     }
 }
